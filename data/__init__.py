@@ -1,0 +1,41 @@
+"""Data access package for SpeakMate AI."""
+
+from data.database import (
+    PHASE9B_SCHEMA,
+    PHASE9B1_SCHEMA,
+    USERS_TABLE_SCHEMA,
+    ConversationSummary,
+    DatabaseError,
+    DuplicateUsernameError,
+    LearningMemoryEntry,
+    LearningRecordNotFoundError,
+    LearningStore,
+    PersonalMemoryRecord,
+    SQLiteUserStore,
+    SavedTurnRecord,
+    SavedTurnResult,
+    SavedTurnWritePayload,
+    UserCredentialsRecord,
+    UserProfile,
+    UserStore,
+)
+
+__all__ = [
+    "PHASE9B_SCHEMA",
+    "PHASE9B1_SCHEMA",
+    "USERS_TABLE_SCHEMA",
+    "ConversationSummary",
+    "DatabaseError",
+    "DuplicateUsernameError",
+    "LearningMemoryEntry",
+    "LearningRecordNotFoundError",
+    "LearningStore",
+    "PersonalMemoryRecord",
+    "SQLiteUserStore",
+    "SavedTurnRecord",
+    "SavedTurnResult",
+    "SavedTurnWritePayload",
+    "UserCredentialsRecord",
+    "UserProfile",
+    "UserStore",
+]

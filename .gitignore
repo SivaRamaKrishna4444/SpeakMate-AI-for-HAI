@@ -1,0 +1,50 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Logs and OS/IDE files
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# SQLite databases
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+data/*.db*
+
+# Temporary audio recordings and generated audio files
+temp_audio/
+tmp_audio/
+audio_temp/
+generated_audio/
+*.wav
+*.mp3
+*.ogg
+*.m4a
+*.webm
+*.flac

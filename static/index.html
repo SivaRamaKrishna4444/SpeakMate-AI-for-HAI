@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpeakMate AI — Spoken English Practice</title>
+  <link rel="stylesheet" href="/static/css/tokens.css?v=11a2" />
+  <link rel="stylesheet" href="/static/css/app.css?v=11a2" />
+</head>
+<body>
+  <!-- Split-Screen Auth View -->
+  <main id="auth-view" class="auth-split">
+    <section class="auth-brand-panel" aria-label="SpeakMate AI overview">
+      <div class="auth-brand-inner">
+        <div class="brand-lockup">
+          <span class="brand-svg-wrap" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+              <rect x="2" y="10" width="3" height="8" rx="1.5" fill="currentColor"/>
+              <rect x="7" y="6" width="3" height="16" rx="1.5" fill="currentColor"/>
+              <rect x="12.5" y="3" width="3" height="22" rx="1.5" fill="currentColor"/>
+              <rect x="18" y="7" width="3" height="14" rx="1.5" fill="currentColor"/>
+              <rect x="23" y="11" width="3" height="6" rx="1.5" fill="currentColor"/>
+            </svg>
+          </span>
+          <span class="brand-name">SpeakMate AI</span>
+        </div>
+
+        <h1 class="brand-headline">Speak confidently.<br />Learn naturally.</h1>
+        <p class="brand-lead">
+          Your personal spoken English coach with realistic role-play, instant grammar &amp; vocabulary feedback, and acoustic fluency tracking.
+        </p>
+
+        <ul class="brand-points">
+          <li><strong>5 Real-World Modes:</strong> Everyday chat, Job Interview, Travel, Presentations &amp; Group Discussion.</li>
+          <li><strong>Voice &amp; Acoustic Insights:</strong> Local WAV pause/pace metrics paired with clear pronunciation tips.</li>
+          <li><strong>Cross-Mode Memory:</strong> Remembers your goals and preferences while keeping each chat focused.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="auth-form-panel" aria-label="Authentication">
+      <div class="auth-form-box">
+        <div id="auth-heading-wrap">
+          <h2 id="auth-form-title" class="auth-title">Welcome back</h2>
+          <p id="auth-form-subtitle" class="auth-subtitle">Sign in to continue your English practice.</p>
+        </div>
+
+        <div id="auth-banner" class="banner hidden" role="status"></div>
+
+        <!-- Login Form (Default) -->
+        <form id="login-form" class="form-stack">
+          <div>
+            <label class="field-label" for="login-username">Username</label>
+            <input id="login-username" class="input input-lg" type="text" autocomplete="username" placeholder="Enter your username" required />
+          </div>
+          <div>
+            <label class="field-label" for="login-password">Password</label>
+            <div class="pw-wrap">
+              <input id="login-password" class="input input-lg" type="password" autocomplete="current-password" placeholder="Enter your password" required />
+              <button type="button" class="pw-toggle" data-toggle-pw="login-password">Show</button>
+            </div>
+          </div>
+          <button id="login-submit-btn" type="submit" class="btn btn-primary btn-lg">Log In</button>
+          <p class="auth-switch-copy">
+            New to SpeakMate AI?
+            <button id="show-register-btn" type="button" class="link-btn">Create an account</button>
+          </p>
+        </form>
+
+        <!-- Register Form (Hidden by default) -->
+        <form id="register-form" class="form-stack hidden" novalidate>
+          <div>
+            <label class="field-label" for="reg-username">Username</label>
+            <input id="reg-username" class="input input-lg" type="text" autocomplete="username" placeholder="3-30 chars (letters, numbers, ., _, -)" required />
+            <div id="reg-username-err" class="field-error" aria-live="polite"></div>
+          </div>
+          <div>
+            <label class="field-label" for="reg-display">Display Name</label>
+            <input id="reg-display" class="input input-lg" type="text" placeholder="Your name during practice" required />
+            <div id="reg-display-err" class="field-error" aria-live="polite"></div>
+          </div>
+          <div>
+            <label class="field-label" for="reg-password">Password</label>
+            <div class="pw-wrap">
+              <input id="reg-password" class="input input-lg" type="password" autocomplete="new-password" placeholder="Minimum 8 characters" required />
+              <button type="button" class="pw-toggle" data-toggle-pw="reg-password">Show</button>
+            </div>
+            <div id="reg-password-err" class="field-error" aria-live="polite"></div>
+          </div>
+          <div>
+            <label class="field-label" for="reg-confirm">Confirm Password</label>
+            <div class="pw-wrap">
+              <input id="reg-confirm" class="input input-lg" type="password" autocomplete="new-password" placeholder="Re-enter password" required />
+              <button type="button" class="pw-toggle" data-toggle-pw="reg-confirm">Show</button>
+            </div>
+            <div id="reg-confirm-err" class="field-error" aria-live="polite"></div>
+          </div>
+          <button id="register-submit-btn" type="submit" class="btn btn-primary btn-lg">Create Account</button>
+          <p class="auth-switch-copy">
+            Already have an account?
+            <button id="show-login-btn" type="button" class="link-btn">Log in</button>
+          </p>
+        </form>
+
+        <div class="auth-divider">or</div>
+        <button id="guest-btn" type="button" class="btn btn-lg" style="width:100%;">Continue as Guest (Temporary Session)</button>
+
+        <div class="auth-footer-links">
+          <button id="auth-privacy-btn" type="button" class="link-btn">Privacy &amp; Data Notice</button>
+          <a href="/gradio" class="link-btn" style="text-decoration:none;">Classic Gradio UI</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Workspace View -->
+  <div id="workspace-view" class="workspace-shell hidden">
+    <aside id="sidebar" class="sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-top">
+        <div class="sidebar-head">
+          <div class="brand-lockup" style="gap:8px;">
+            <span class="brand-svg-wrap brand-svg-sm" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 28 28" fill="none">
+                <rect x="2" y="10" width="3" height="8" rx="1.5" fill="currentColor"/>
+                <rect x="7" y="6" width="3" height="16" rx="1.5" fill="currentColor"/>
+                <rect x="12.5" y="3" width="3" height="22" rx="1.5" fill="currentColor"/>
+                <rect x="18" y="7" width="3" height="14" rx="1.5" fill="currentColor"/>
+                <rect x="23" y="11" width="3" height="6" rx="1.5" fill="currentColor"/>
+              </svg>
+            </span>
+            <strong style="font-size:0.98em;">SpeakMate AI</strong>
+          </div>
+          <button id="sidebar-close-btn" type="button" class="btn btn-ghost btn-sm" title="Collapse sidebar">&#x2715;</button>
+        </div>
+        <button id="new-chat-btn" type="button" class="btn btn-primary" style="width:100%;">+ New Conversation</button>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div>
+          <div class="sidebar-section-label">Practice Modes</div>
+          <div id="mode-list" class="mode-list"></div>
+        </div>
+
+        <div>
+          <div class="sidebar-section-label">Workspace</div>
+          <div class="nav-list">
+            <button type="button" class="pill-btn active" data-view="practice">Practice</button>
+            <button type="button" class="pill-btn" data-view="progress">My Progress</button>
+            <button type="button" class="pill-btn" data-view="memory">My Memory</button>
+            <button type="button" class="pill-btn" data-view="account">My Account</button>
+            <button type="button" class="pill-btn" data-view="settings">Settings</button>
+          </div>
+        </div>
+
+        <div class="sidebar-history-block">
+          <div class="sidebar-head" style="margin-bottom:4px;">
+            <span class="sidebar-section-label" style="margin:0;">Recent History</span>
+            <button id="refresh-history-btn" type="button" class="btn btn-ghost btn-sm" title="Refresh history">&#x21bb;</button>
+          </div>
+          <div id="history-list" class="history-list"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="account-profile-btn" type="button" class="account-chip-btn" title="Open My Account">
+          <span id="sidebar-avatar" class="avatar-badge">?</span>
+          <span id="account-chip" class="account-chip-text"></span>
+        </button>
+        <div style="display:flex;gap:6px;">
+          <button id="logout-btn" type="button" class="btn btn-sm" style="flex:1;">Log Out</button>
+          <button id="ws-privacy-btn" type="button" class="btn btn-sm">Privacy</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebar-toggle-btn" type="button" class="btn btn-sm" title="Toggle sidebar">&#9776;</button>
+          <span id="topbar-mode-badge" class="mode-badge">Everyday Conversation</span>
+          <span id="topbar-mode-desc" class="topbar-desc"></span>
+        </div>
+        <div class="topbar-actions">
+          <button id="replay-tts-btn" type="button" class="btn btn-sm">Replay AI Voice</button>
+          <button id="stop-tts-btn" type="button" class="btn btn-sm">Stop Speaking</button>
+        </div>
+      </header>
+
+      <div id="workspace-init-error" class="banner banner-error hidden" style="margin:10px 18px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;">
+        <span id="workspace-init-error-text"></span>
+        <button id="retry-init-btn" type="button" class="btn btn-sm">Retry</button>
+      </div>
+
+      <div class="view-container">
+        <!-- Practice View -->
+        <section id="view-practice" class="practice-grid">
+          <div class="chat-pane">
+            <div id="practice-alerts" style="padding:10px 20px 0;">
+              <div id="practice-banner" class="banner hidden" role="status"></div>
+              <div id="pending-memory-bar" class="banner banner-warn hidden">
+                <div id="pending-memory-text" style="margin-bottom:8px;"></div>
+                <div style="display:flex;gap:8px;">
+                  <button id="confirm-pending-mem-btn" type="button" class="btn btn-primary btn-sm">Approve / Confirm</button>
+                  <button id="reject-pending-mem-btn" type="button" class="btn btn-sm">Reject</button>
+                </div>
+              </div>
+              <div id="draft-confirm-bar" class="banner banner-warn hidden">
+                <div id="draft-confirm-text" style="margin-bottom:8px;"></div>
+                <div style="display:flex;gap:8px;">
+                  <button id="confirm-discard-btn" type="button" class="btn btn-danger btn-sm">Discard &amp; Switch</button>
+                  <button id="cancel-discard-btn" type="button" class="btn btn-sm">Keep Editing</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="chat-messages" class="chat-scroll" aria-live="polite"></div>
+
+            <div class="composer">
+              <!-- Voice & Playback Settings Popover -->
+              <div id="voice-settings-popover" class="voice-popover hidden" role="dialog" aria-label="Voice &amp; Playback Settings">
+                <div class="voice-popover-head">
+                  <strong>Voice &amp; Playback Settings</strong>
+                  <button id="voice-settings-close-btn" type="button" class="btn btn-ghost btn-sm" aria-label="Close voice settings">&#x2715;</button>
+                </div>
+                <div class="voice-popover-body">
+                  <label class="voice-check-row">
+                    <input id="auto-stop-chk" type="checkbox" checked />
+                    <span>Auto-Stop After Silence</span>
+                  </label>
+                  <div>
+                    <label class="field-label" for="silence-duration-slider">Silence Timeout (<span id="silence-duration-val">3.0s</span>)</label>
+                    <input id="silence-duration-slider" type="range" min="2" max="5" step="0.5" value="3" style="width:100%;" />
+                  </div>
+                  <label class="voice-check-row">
+                    <input id="auto-speak-chk" type="checkbox" checked />
+                    <span>Auto Speak AI Responses</span>
+                  </label>
+                  <div>
+                    <label class="field-label" for="tts-voice-select">English Voice</label>
+                    <select id="tts-voice-select" class="select"></select>
+                  </div>
+                  <div>
+                    <label class="field-label" for="tts-speed-slider">Speed (<span id="tts-speed-val">1.00x</span>)</label>
+                    <input id="tts-speed-slider" type="range" min="0.75" max="1.25" step="0.05" value="1.0" style="width:100%;" />
+                  </div>
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <button id="refresh-voices-btn" type="button" class="btn btn-sm">Refresh Voices</button>
+                    <span id="tts-status" style="font-size:0.8em;color:var(--sm-muted);text-align:right;"></span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Contextual Recording / Transcription Status Strip -->
+              <div id="composer-status-row" class="composer-status-row hidden" aria-live="polite">
+                <div class="composer-status-left">
+                  <span id="rec-waveform" class="rec-waveform hidden" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                  </span>
+                  <span id="rec-timer" class="rec-timer hidden">00:00 / 01:00</span>
+                  <span id="voice-status" class="voice-status-text"></span>
+                </div>
+                <div class="composer-status-actions">
+                  <button id="transcribe-btn" type="button" class="btn btn-sm hidden">Retry Transcription</button>
+                  <button id="clear-rec-btn" type="button" class="btn btn-ghost btn-sm hidden">Cancel</button>
+                </div>
+              </div>
+
+              <!-- Unified Two-Row Rounded Composer -->
+              <div id="composer-pill" class="composer-pill">
+                <textarea id="message-input" class="composer-input" rows="1" placeholder="Type a message or speak in English..."></textarea>
+
+                <div class="composer-toolbar">
+                  <button id="voice-settings-btn" type="button" class="composer-icon-btn composer-settings-btn" aria-label="Voice &amp; Playback Settings" aria-expanded="false" aria-controls="voice-settings-popover" title="Voice &amp; Playback Settings">
+                    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                      <path d="M3 6h8m4 0h2M11 6a2 2 0 104 0 2 2 0 00-4 0zM3 14h2m4 0h8M5 14a2 2 0 104 0 2 2 0 00-4 0z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                    </svg>
+                  </button>
+
+                  <div class="composer-spacer" aria-hidden="true"></div>
+
+                  <button id="mic-record-btn" type="button" class="composer-icon-btn" aria-label="Record Voice" title="Record Voice">
+                    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                      <rect x="7" y="2.5" width="6" height="10" rx="3" stroke="currentColor" stroke-width="1.7"/>
+                      <path d="M4.5 9.5a5.5 5.5 0 0011 0M10 15v2.5M7.5 17.5h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+                    </svg>
+                  </button>
+                  <button id="mic-stop-btn" type="button" class="composer-icon-btn composer-stop-btn hidden" aria-label="Stop Recording" title="Stop Recording">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor"/>
+                    </svg>
+                  </button>
+                  <button id="send-text-btn" type="button" class="composer-send-btn" aria-label="Send Message" title="Send Message">
+                    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                      <path d="M10 15.5V4.5m0 0L5.5 9M10 4.5L14.5 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <aside class="feedback-pane" aria-label="English Feedback">
+            <h2 style="margin:0;font-size:1.02em;">English Feedback</h2>
+            <div id="fb-grammar-card" class="card">
+              <h3 class="card-title">A. Grammar Correction</h3>
+              <p class="muted-empty">Submit a spoken or typed message to see grammar feedback.</p>
+            </div>
+            <div id="fb-vocab-card" class="card">
+              <h3 class="card-title">B. Vocabulary Suggestions</h3>
+              <p class="muted-empty">Submit a message to see vocabulary suggestions.</p>
+            </div>
+            <div id="fb-speech-card" class="card hidden">
+              <h3 class="card-title">C. Speech Measurements</h3>
+              <div id="fb-speech-body"></div>
+            </div>
+            <div id="fb-improvement-card" class="card">
+              <h3 class="card-title">D. Speaking Improvement</h3>
+              <p class="muted-empty">Submit a message to see fluency tips and exercises.</p>
+            </div>
+            <div id="fb-pronunciation-card" class="card hidden">
+              <h3 class="card-title">Pronunciation &amp; Acoustic Fluency</h3>
+              <div id="fb-pronunciation-body"></div>
+            </div>
+          </aside>
+        </section>
+
+        <!-- My Progress View -->
+        <section id="view-progress" class="subview-scroll hidden">
+          <div class="subview-inner">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+              <h2 style="margin:0;">My Progress</h2>
+              <div style="display:flex;gap:8px;">
+                <button id="refresh-progress-btn" type="button" class="btn btn-sm">Refresh</button>
+                <button id="delete-all-data-btn" type="button" class="btn btn-danger btn-sm">Delete Saved Learning Data</button>
+              </div>
+            </div>
+            <div id="progress-content"></div>
+          </div>
+        </section>
+
+        <!-- My Memory View -->
+        <section id="view-memory" class="subview-scroll hidden">
+          <div class="subview-inner">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <h2 style="margin:0;">My Personal Memory</h2>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="mem-approve-all-btn" type="button" class="btn btn-primary btn-sm">Approve All Pending</button>
+                <button id="mem-cleanup-btn" type="button" class="btn btn-sm">Clean Up Invalid Entries</button>
+                <button id="mem-clear-all-btn" type="button" class="btn btn-danger btn-sm">Clear All Memories</button>
+              </div>
+            </div>
+            <div id="memory-banner" class="banner hidden"></div>
+
+            <div class="card">
+              <h3 class="card-title">Memory Saving Mode</h3>
+              <div id="memory-mode-chips" class="chip-group"></div>
+              <p id="memory-mode-status" style="margin:8px 0 0;font-size:0.86em;color:var(--sm-muted);"></p>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title">Add Personal Memory</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;">
+                <div style="min-width:170px;">
+                  <label class="field-label" for="mem-add-cat">Category</label>
+                  <select id="mem-add-cat" class="select">
+                    <option value="preferred_name">Preferred Name</option>
+                    <option value="hobby">Hobby</option>
+                    <option value="interest">Interest</option>
+                    <option value="education">Education</option>
+                    <option value="career_goal">Career Goal</option>
+                    <option value="learning_preference">Learning Preference</option>
+                  </select>
+                </div>
+                <div style="flex:1;min-width:220px;">
+                  <label class="field-label" for="mem-add-fact">Fact (Non-sensitive)</label>
+                  <input id="mem-add-fact" class="input" type="text" placeholder="e.g. Stark, playing chess, Computer Science" />
+                  <div id="mem-add-fact-err" class="field-error" aria-live="polite"></div>
+                </div>
+                <button id="mem-add-btn" type="button" class="btn btn-primary">Add &amp; Approve</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <h3 class="card-title">Saved &amp; Pending Memories</h3>
+              <div id="memory-table-wrap"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- My Account View -->
+        <section id="view-account" class="subview-scroll hidden">
+          <div class="subview-inner" style="max-width:740px;">
+            <h2 style="margin:0;">My Account</h2>
+            <div id="account-banner" class="banner hidden" role="status"></div>
+
+            <div id="account-guest-notice" class="card hidden">
+              <p class="muted-empty">You are practicing in Guest Mode. Create a student account or log in to manage a persistent profile, username, and password.</p>
+            </div>
+
+            <div id="account-manage-wrap" class="form-stack">
+              <div class="card account-profile-card">
+                <div id="account-avatar-lg" class="avatar-badge avatar-badge-lg">?</div>
+                <div>
+                  <h3 id="account-profile-name" style="margin:0 0 2px 0;"></h3>
+                  <div id="account-profile-handle" style="color:var(--sm-muted);font-size:0.9em;"></div>
+                  <div id="account-profile-meta" style="color:var(--sm-muted);font-size:0.8em;margin-top:4px;"></div>
+                </div>
+              </div>
+
+              <form id="acct-display-form" class="card form-stack" autocomplete="off" novalidate>
+                <h3 class="card-title">Display Name</h3>
+                <p class="muted-empty">Shown in your account profile and default greetings. (Personal Memory's Preferred Name is managed separately in My Memory.)</p>
+                <div>
+                  <label class="field-label" for="acct-display-input">Display Name</label>
+                  <input id="acct-display-input" class="input" type="text" maxlength="50" autocomplete="off" required />
+                  <div id="acct-display-err" class="field-error" aria-live="polite"></div>
+                </div>
+                <div>
+                  <button id="acct-display-btn" type="submit" class="btn btn-primary btn-sm">Save Display Name</button>
+                </div>
+              </form>
+
+              <form id="acct-username-form" class="card form-stack" autocomplete="off" novalidate>
+                <h3 class="card-title">Change Username</h3>
+                <div>
+                  <label class="field-label" for="acct-username-input">New Username</label>
+                  <input id="acct-username-input" class="input" type="text" autocomplete="off" placeholder="3-30 chars (letters, numbers, ., _, -)" required />
+                  <div id="acct-username-err" class="field-error" aria-live="polite"></div>
+                </div>
+                <div>
+                  <label class="field-label" for="acct-username-pw">Current Password (Required)</label>
+                  <div class="pw-wrap">
+                    <input id="acct-username-pw" class="input" type="password" autocomplete="new-password" placeholder="Verify current password" required />
+                    <button type="button" class="pw-toggle" data-toggle-pw="acct-username-pw">Show</button>
+                  </div>
+                  <div id="acct-username-pw-err" class="field-error" aria-live="polite"></div>
+                </div>
+                <div>
+                  <button id="acct-username-btn" type="submit" class="btn btn-primary btn-sm">Update Username</button>
+                </div>
+              </form>
+
+              <form id="acct-password-form" class="card form-stack" autocomplete="off" novalidate>
+                <h3 class="card-title">Change Password</h3>
+                <p class="muted-empty">Changing your password revokes all active sessions and requires logging in again.</p>
+                <div>
+                  <label class="field-label" for="acct-cur-pw">Current Password</label>
+                  <div class="pw-wrap">
+                    <input id="acct-cur-pw" class="input" type="password" autocomplete="new-password" required />
+                    <button type="button" class="pw-toggle" data-toggle-pw="acct-cur-pw">Show</button>
+                  </div>
+                  <div id="acct-cur-pw-err" class="field-error" aria-live="polite"></div>
+                </div>
+                <div>
+                  <label class="field-label" for="acct-new-pw">New Password</label>
+                  <div class="pw-wrap">
+                    <input id="acct-new-pw" class="input" type="password" autocomplete="new-password" placeholder="Minimum 8 characters" required />
+                    <button type="button" class="pw-toggle" data-toggle-pw="acct-new-pw">Show</button>
+                  </div>
+                  <div id="acct-new-pw-err" class="field-error" aria-live="polite"></div>
+                </div>
+                <div>
+                  <label class="field-label" for="acct-confirm-pw">Confirm New Password</label>
+                  <div class="pw-wrap">
+                    <input id="acct-confirm-pw" class="input" type="password" autocomplete="new-password" placeholder="Re-enter new password" required />
+                    <button type="button" class="pw-toggle" data-toggle-pw="acct-confirm-pw">Show</button>
+                  </div>
+                  <div id="acct-confirm-pw-err" class="field-error" aria-live="polite"></div>
+                </div>
+                <div>
+                  <button id="acct-password-btn" type="submit" class="btn btn-primary btn-sm">Change Password</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- Settings View -->
+        <section id="view-settings" class="subview-scroll hidden">
+          <div class="subview-inner" style="max-width:740px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2 style="margin:0;">Appearance Settings</h2>
+              <button id="reset-appearance-btn" type="button" class="btn btn-sm">Reset Defaults</button>
+            </div>
+            <div class="card form-stack">
+              <div>
+                <div class="field-label">Theme</div>
+                <div id="theme-chips" class="chip-group"></div>
+              </div>
+              <div>
+                <div class="field-label">Accent Color</div>
+                <div id="accent-chips" class="chip-group"></div>
+              </div>
+              <div>
+                <div class="field-label">Font Style (Local)</div>
+                <div id="font-chips" class="chip-group"></div>
+              </div>
+              <div>
+                <label class="field-label" for="text-size-slider">Text Size: <span id="text-size-val">16px</span></label>
+                <input id="text-size-slider" type="range" min="14" max="20" step="1" value="16" style="width:100%;" />
+              </div>
+              <p id="appearance-status" style="margin:0;font-size:0.86em;color:var(--sm-muted);"></p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Privacy Dialog -->
+  <dialog id="privacy-dialog" class="sm-dialog">
+    <h3 style="margin-top:0;">Privacy &amp; Data Notice</h3>
+    <p style="font-size:0.9em;line-height:1.55;">
+      During active practice, your current mode's bounded messages, submitted text/transcripts, recorded speech clips (for transcription), and—when enabled—a concise bounded summary of approved personal memory and learning patterns are sent to Google Gemini (never passwords or unapproved sensitive data). Registered accounts store salted <code>scrypt</code> credential hashes, expiring <code>HttpOnly</code> session hashes, conversations, structured feedback, acoustic metrics, and approved memories in local SQLite. Guest sessions stay in RAM only and are never saved to SQLite. Raw audio recordings are never permanently saved.
+    </p>
+    <div class="sm-dialog-actions">
+      <button id="close-privacy-btn" type="button" class="btn btn-primary btn-sm">Close</button>
+    </div>
+  </dialog>
+
+  <!-- Accessible Confirmation Dialog -->
+  <dialog id="confirm-dialog" class="sm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
+    <h3 id="confirm-dialog-title" style="margin-top:0;">Confirm Action</h3>
+    <p id="confirm-dialog-message" style="font-size:0.92em;line-height:1.5;color:var(--sm-muted);margin:0;"></p>
+    <div class="sm-dialog-actions">
+      <button id="confirm-dialog-cancel" type="button" class="btn btn-sm">Cancel</button>
+      <button id="confirm-dialog-ok" type="button" class="btn btn-danger btn-sm">Confirm</button>
+    </div>
+  </dialog>
+
+  <!-- Accessible Rename Dialog -->
+  <dialog id="rename-dialog" class="sm-dialog" aria-modal="true" aria-labelledby="rename-dialog-title">
+    <form id="rename-dialog-form" novalidate>
+      <h3 id="rename-dialog-title" style="margin-top:0;">Rename Conversation</h3>
+      <div>
+        <label class="field-label" for="rename-dialog-input">Conversation Title</label>
+        <input id="rename-dialog-input" class="input" type="text" maxlength="100" required />
+        <div id="rename-dialog-err" class="field-error" aria-live="polite"></div>
+      </div>
+      <div class="sm-dialog-actions">
+        <button id="rename-dialog-cancel" type="button" class="btn btn-sm">Cancel</button>
+        <button id="rename-dialog-save" type="submit" class="btn btn-primary btn-sm">Save Title</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Accessible Memory Edit Dialog -->
+  <dialog id="memory-edit-dialog" class="sm-dialog" aria-modal="true" aria-labelledby="memory-edit-title">
+    <form id="memory-edit-form" novalidate>
+      <h3 id="memory-edit-title" style="margin-top:0;">Edit Personal Memory</h3>
+      <div class="form-stack">
+        <div>
+          <label class="field-label" for="memory-edit-cat">Category</label>
+          <select id="memory-edit-cat" class="select">
+            <option value="preferred_name">Preferred Name</option>
+            <option value="hobby">Hobby</option>
+            <option value="interest">Interest</option>
+            <option value="education">Education</option>
+            <option value="career_goal">Career Goal</option>
+            <option value="learning_preference">Learning Preference</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="memory-edit-fact">Fact (Non-sensitive)</label>
+          <input id="memory-edit-fact" class="input" type="text" maxlength="200" required />
+          <div id="memory-edit-err" class="field-error" aria-live="polite"></div>
+        </div>
+      </div>
+      <div class="sm-dialog-actions">
+        <button id="memory-edit-cancel" type="button" class="btn btn-sm">Cancel</button>
+        <button id="memory-edit-save" type="submit" class="btn btn-primary btn-sm">Save Memory</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Global Toast Region -->
+  <div id="toast-region" class="toast-region" aria-label="Notifications"></div>
+
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/notifications.js"></script>
+  <script src="/static/js/theme.js"></script>
+  <script src="/static/js/audio.js?v=11a2"></script>
+  <script src="/static/js/tts.js?v=11a2"></script>
+  <script src="/static/js/app.js?v=11a2"></script>
+</body>
+</html>
