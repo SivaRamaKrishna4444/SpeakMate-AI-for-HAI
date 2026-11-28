@@ -121,6 +121,30 @@ class ChangePasswordRequest(BaseModel):
     confirm_password: str = ""
 
 
+def _is_trusted_proxy_peer(request: Request) -> bool:
+    """Return True if client peer is absent (in-process) or a loopback/private/CGNAT proxy IP."""
+    client = getattr(request, "client", None)
+    if client is None or not getattr(client, "host", None):
+        return True
+    import ipaddress
+
+    try:
+        addr = ipaddress.ip_address(str(client.host).strip())
+    except ValueError:
+        return False
+    if addr.is_loopback:
+        return True
+    if addr.version == 4:
+        trusted_v4 = (
+            ipaddress.ip_network("10.0.0.0/8"),
+            ipaddress.ip_network("172.16.0.0/12"),
+            ipaddress.ip_network("192.168.0.0/16"),
+            ipaddress.ip_network("100.64.0.0/10"),
+        )
+        return any(addr in net for net in trusted_v4)
+    return addr in ipaddress.ip_network("fc00::/7")
+
+
 def is_https_request(request: Request) -> bool:
     """Return True for direct HTTPS or trusted reverse-proxy HTTPS requests."""
     if request.url.scheme == "https":
@@ -130,7 +154,7 @@ def is_https_request(request: Request) -> bool:
         "true",
         "yes",
     }
-    if trust_proxy:
+    if trust_proxy and _is_trusted_proxy_peer(request):
         proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
         return proto == "https"
     return False
@@ -139,8 +163,15 @@ def is_https_request(request: Request) -> bool:
 class APIError(HTTPException):
     """HTTPException carrying a machine-readable `error_code` for frontend handling."""
 
-    def __init__(self, status_code: int, error_code: str, detail: str) -> None:
-        super().__init__(status_code=status_code, detail=detail)
+    def __init__(
+        self,
+        status_code: int,
+        error_code: str,
+        detail: str,
+        *,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(status_code=status_code, detail=detail, headers=headers)
         self.error_code = error_code
 
 
@@ -246,6 +277,69 @@ def create_api_router(
     state_lock = threading.Lock()
     turn_epochs: dict[str, int] = {}
     recordings: dict[str, dict[str, dict[str, Any]]] = {}
+    in_flight_ai: set[str] = set()
+    ai_rate_buckets: dict[str, list[float]] = {}
+
+    def _env_int(name: str, default: int) -> int:
+        try:
+            val = int(os.getenv(name, str(default)).strip())
+            return max(1, val)
+        except ValueError:
+            return default
+
+    def _acquire_ai_slot(session: AuthSession, kind: str) -> None:
+        """Enforce 1 concurrent AI call/session + sliding-window RPM & guest aggregate caps."""
+        now = time.monotonic()
+        cutoff = now - 60.0
+        limit = (
+            _env_int("SPEAKMATE_TRANSCRIBE_RPM", 10)
+            if kind == "transcribe"
+            else _env_int("SPEAKMATE_CHAT_RPM", 15)
+        )
+        guest_global_limit = _env_int("SPEAKMATE_GUEST_GLOBAL_AI_RPM", 60)
+        bucket_key = f"{kind}:{session.token}"
+
+        with state_lock:
+            if session.token in in_flight_ai:
+                raise APIError(
+                    429,
+                    "RATE_LIMITED",
+                    "Another AI request is already in progress. Please wait a moment.",
+                    headers={"Retry-After": "2"},
+                )
+
+            hist = [ts for ts in ai_rate_buckets.get(bucket_key, []) if ts > cutoff]
+            if len(hist) >= limit:
+                retry_after = max(1, int(60 - (now - hist[0])) + 1)
+                ai_rate_buckets[bucket_key] = hist
+                raise APIError(
+                    429,
+                    "RATE_LIMITED",
+                    f"Rate limit reached. Please wait {retry_after} second(s) before trying again.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
+            if session.is_guest:
+                g_hist = [ts for ts in ai_rate_buckets.get("guest:global", []) if ts > cutoff]
+                if len(g_hist) >= guest_global_limit:
+                    retry_after = max(1, int(60 - (now - g_hist[0])) + 1)
+                    ai_rate_buckets["guest:global"] = g_hist
+                    raise APIError(
+                        429,
+                        "RATE_LIMITED",
+                        "Guest AI capacity is temporarily busy. Please wait a moment or sign in.",
+                        headers={"Retry-After": str(retry_after)},
+                    )
+                g_hist.append(now)
+                ai_rate_buckets["guest:global"] = g_hist
+
+            hist.append(now)
+            ai_rate_buckets[bucket_key] = hist
+            in_flight_ai.add(session.token)
+
+    def _release_ai_slot(token: str) -> None:
+        with state_lock:
+            in_flight_ai.discard(token)
 
     def _get_epoch(token: str) -> int:
         with state_lock:
@@ -538,6 +632,7 @@ def create_api_router(
                 status_code=413, detail="Audio recording exceeds the 10 MB upload limit."
             )
 
+        _acquire_ai_slot(session, "transcribe")
         tmp_path = ""
         try:
             with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
@@ -577,6 +672,7 @@ def create_api_router(
         except SpeechServiceError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         finally:
+            _release_ai_slot(session.token)
             if tmp_path:
                 try:
                     Path(tmp_path).unlink(missing_ok=True)
@@ -645,26 +741,30 @@ def create_api_router(
             dur = speech_metadata.get("duration_seconds")
             duration_seconds = float(dur) if isinstance(dur, (int, float)) else None
 
-        memory_summary = learning_service.build_bounded_memory_prompt_block(
-            auth_token=session.token,
-            session_id=session.session_id,
-            current_user_message=user_text,
-            practice_mode=resolved_mode,
-            history=effective_history,
-        )
-
+        _acquire_ai_slot(session, "chat")
         try:
-            turn_res = feedback_service.generate_turn_feedback(
-                user_text,
-                effective_history,
-                is_spoken=is_spoken,
-                original_transcript=original_transcript,
-                recording_duration_seconds=duration_seconds,
+            memory_summary = learning_service.build_bounded_memory_prompt_block(
+                auth_token=session.token,
+                session_id=session.session_id,
+                current_user_message=user_text,
                 practice_mode=resolved_mode,
-                learning_memory_summary=memory_summary,
+                history=effective_history,
             )
-        except GeminiServiceError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+            try:
+                turn_res = feedback_service.generate_turn_feedback(
+                    user_text,
+                    effective_history,
+                    is_spoken=is_spoken,
+                    original_transcript=original_transcript,
+                    recording_duration_seconds=duration_seconds,
+                    practice_mode=resolved_mode,
+                    learning_memory_summary=memory_summary,
+                )
+            except GeminiServiceError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+        finally:
+            _release_ai_slot(session.token)
 
         # Re-check stale turn / revoked session after Gemini call
         if _get_epoch(session.token) != current_epoch:
@@ -833,7 +933,7 @@ def create_api_router(
     @router.delete("/conversations/{conversation_id}")
     def api_delete_conversation(conversation_id: str, request: Request) -> dict[str, Any]:
         _require_csrf(request)
-        session, _, _ = _require_session(request)
+        session, saved_mode, saved_conv_id = _require_session(request)
         try:
             learning_service.delete_conversation(
                 auth_token=session.token,
@@ -844,6 +944,11 @@ def create_api_router(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except DatabaseError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if session.is_authenticated and saved_conv_id == conversation_id:
+            auth_service.update_active_context(
+                session.token, active_mode=saved_mode, active_conversation_id=""
+            )
+            _bump_epoch(session.token)
         return {"deleted": True, "conversation_id": conversation_id}
 
     @router.delete("/conversations")

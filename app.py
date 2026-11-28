@@ -16,7 +16,7 @@ from typing import Any
 
 import gradio as gr
 from fastapi import FastAPI, Request as FastAPIRequest
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
@@ -6997,9 +6997,9 @@ def create_web_app(
     auth_service: AuthService | None = None,
     learning_service: LearningService | None = None,
     personal_memory_service: PersonalMemoryService | None = None,
-    include_gradio: bool = True,
+    include_gradio: bool = False,
 ) -> FastAPI:
-    """Create FastAPI app with /api JSON routes, HttpOnly cookie auth, and /gradio fallback."""
+    """Create FastAPI app with /api JSON routes, HttpOnly cookie auth, and optional /gradio."""
     active_auth = _get_auth_service(auth_service)
     active_pm = _get_personal_memory_service(
         personal_memory_service, active_auth, learning_service
@@ -7034,43 +7034,6 @@ def create_web_app(
         )
     )
 
-    @web_app.post("/speakmate-auth/set-cookie")
-    async def set_auth_cookie(request: FastAPIRequest) -> JSONResponse:
-        try:
-            body = await request.json()
-        except Exception:
-            body = {}
-        code = str(body.get("code") or "") if isinstance(body, dict) else ""
-        token = active_auth.consume_cookie_exchange_code(code)
-        if not token:
-            return JSONResponse({"ok": False}, status_code=401)
-        resp = JSONResponse({"ok": True})
-        resp.set_cookie(
-            key=AUTH_COOKIE_NAME,
-            value=token,
-            max_age=int(active_auth._session_ttl_seconds),
-            httponly=True,
-            samesite="lax",
-            secure=is_https_request(request),
-            path="/",
-        )
-        return resp
-
-    @web_app.post("/speakmate-auth/clear-cookie")
-    async def clear_auth_cookie(request: FastAPIRequest) -> JSONResponse:
-        cookie_tok = request.cookies.get(AUTH_COOKIE_NAME)
-        if cookie_tok:
-            active_auth.revoke_session(cookie_tok)
-        resp = JSONResponse({"ok": True})
-        resp.delete_cookie(
-            key=AUTH_COOKIE_NAME,
-            path="/",
-            httponly=True,
-            samesite="lax",
-            secure=is_https_request(request),
-        )
-        return resp
-
     @web_app.get("/health")
     def healthcheck() -> dict[str, str]:
         """Lightweight liveness check for local and cloud hosting probes."""
@@ -7085,6 +7048,53 @@ def create_web_app(
             return FileResponse(str(static_dir / "index.html"))
 
     if include_gradio:
+        from urllib.parse import urlparse
+
+        def _require_same_origin(request: FastAPIRequest) -> None:
+            origin = (request.headers.get("origin") or "").strip()
+            host = (request.headers.get("host") or "").strip().lower()
+            if origin and host and urlparse(origin).netloc.lower() != host:
+                raise APIError(403, "ORIGIN_FORBIDDEN", "Cross-origin request rejected.")
+
+        @web_app.post("/speakmate-auth/set-cookie")
+        async def set_auth_cookie(request: FastAPIRequest) -> JSONResponse:
+            _require_same_origin(request)
+            try:
+                body = await request.json()
+            except Exception:
+                body = {}
+            code = str(body.get("code") or "") if isinstance(body, dict) else ""
+            token = active_auth.consume_cookie_exchange_code(code)
+            if not token:
+                return JSONResponse({"ok": False}, status_code=401)
+            resp = JSONResponse({"ok": True})
+            resp.set_cookie(
+                key=AUTH_COOKIE_NAME,
+                value=token,
+                max_age=int(active_auth._session_ttl_seconds),
+                httponly=True,
+                samesite="lax",
+                secure=is_https_request(request),
+                path="/",
+            )
+            return resp
+
+        @web_app.post("/speakmate-auth/clear-cookie")
+        async def clear_auth_cookie(request: FastAPIRequest) -> JSONResponse:
+            _require_same_origin(request)
+            cookie_tok = request.cookies.get(AUTH_COOKIE_NAME)
+            if cookie_tok:
+                active_auth.revoke_session(cookie_tok)
+            resp = JSONResponse({"ok": True})
+            resp.delete_cookie(
+                key=AUTH_COOKIE_NAME,
+                path="/",
+                httponly=True,
+                samesite="lax",
+                secure=is_https_request(request),
+            )
+            return resp
+
         demo = build_app(
             service=active_conv,
             speech_service=active_speech,
@@ -7094,6 +7104,11 @@ def create_web_app(
             personal_memory_service=active_pm,
         )
         return gr.mount_gradio_app(web_app, demo, path="/gradio", css=SPEAKMATE_CSS)
+
+    @web_app.get("/gradio")
+    @web_app.get("/gradio/")
+    def redirect_gradio_disabled() -> RedirectResponse:
+        return RedirectResponse(url="/", status_code=307)
 
     return web_app
 
@@ -7106,7 +7121,12 @@ def main() -> None:
     _get_learning_service()
     _get_services()
     _get_feedback_service()
-    web_app = create_web_app()
+    enable_gradio = os.getenv("SPEAKMATE_ENABLE_GRADIO", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    web_app = create_web_app(include_gradio=enable_gradio)
     host = os.getenv("HOST", "127.0.0.1").strip() or "127.0.0.1"
     raw_port = os.getenv("PORT", "7860").strip() or "7860"
     try:
@@ -7118,13 +7138,18 @@ def main() -> None:
         "true",
         "yes",
     }
+    default_proxy_cidrs = "127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10"
+    forwarded_ips = (
+        os.getenv("SPEAKMATE_FORWARDED_ALLOW_IPS", default_proxy_cidrs).strip()
+        or default_proxy_cidrs
+    )
     uvicorn.run(
         web_app,
         host=host,
         port=port,
         workers=1,
         proxy_headers=trust_proxy,
-        forwarded_allow_ips="*" if trust_proxy else None,
+        forwarded_allow_ips=forwarded_ips if trust_proxy else None,
     )
 
 

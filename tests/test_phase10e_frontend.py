@@ -44,7 +44,8 @@ class TestPhase10EFrontend(unittest.TestCase):
         html_src = (static_dir / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("http://", html_src.lower())
         self.assertNotIn("https://", html_src.lower())
-        self.assertIn('href="/gradio"', html_src)
+        self.assertNotIn("/gradio", html_src.lower())
+        self.assertNotIn("classic gradio", html_src.lower())
         self.assertIn("Speak confidently.", html_src)
         self.assertIn("<svg", html_src)
         self.assertNotIn("tab-login-btn", html_src)
@@ -190,8 +191,26 @@ class TestPhase10EFrontend(unittest.TestCase):
             self.assertIsNotNone(health_route)
             self.assertEqual(health_route.endpoint(), {"status": "ok"})
 
+            # When include_gradio=False (default), /gradio redirects to / and /speakmate-auth/* is off
+            gradio_redir = next(
+                (r for r in web_app.routes if getattr(r, "path", None) == "/gradio"),
+                None,
+            )
+            self.assertIsNotNone(gradio_redir)
+            redir_resp = gradio_redir.endpoint()
+            self.assertEqual(redir_resp.status_code, 307)
+            self.assertEqual(redir_resp.headers["location"], "/")
+            self.assertFalse(
+                any(
+                    str(getattr(r, "path", "")).startswith("/speakmate-auth/")
+                    for r in web_app.routes
+                )
+            )
+
         app_src = (PROJECT_ROOT / "app.py").read_text(encoding="utf-8")
         self.assertIn('path="/gradio"', app_src)
+        self.assertIn("SPEAKMATE_ENABLE_GRADIO", app_src)
+        self.assertIn("SPEAKMATE_FORWARDED_ALLOW_IPS", app_src)
         self.assertIn('os.getenv("HOST"', app_src)
         self.assertIn('os.getenv("PORT"', app_src)
         self.assertIn("workers=1", app_src)

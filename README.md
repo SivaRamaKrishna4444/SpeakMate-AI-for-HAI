@@ -58,9 +58,13 @@ Conversational AI for Spoken English Practice — a Human-AI Interaction (HAI) p
   - `GEMINI_MODEL=gemini-3.5-flash-lite`
   - `GEMINI_FALLBACK_MODEL=gemini-3.1-flash-lite`
   - `SPEAKMATE_DB_PATH=/data/speakmate.db`
-  - `SPEAKMATE_TRUST_PROXY_HEADERS=1` (enables `Secure` cookies behind TLS reverse proxies)
+  - `SPEAKMATE_TRUST_PROXY_HEADERS=1` (enables `Secure` cookies behind Railway/Render TLS reverse proxies)
   - `HOST=0.0.0.0`
   - `PORT` (automatically injected by Railway/Render; defaults to `7860` locally)
+- **Optional Environment Variables:**
+  - `SPEAKMATE_ENABLE_GRADIO=0` (disabled by default; `/gradio` redirects to `/` unless set to `1` for local Gradio fallback)
+  - `SPEAKMATE_FORWARDED_ALLOW_IPS` (defaults to loopback + private/CGNAT proxy ranges `127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10` when `SPEAKMATE_TRUST_PROXY_HEADERS=1`)
+  - `SPEAKMATE_CHAT_RPM=15`, `SPEAKMATE_TRANSCRIBE_RPM=10`, `SPEAKMATE_GUEST_GLOBAL_AI_RPM=60` (per-session & aggregate guest AI rate limits)
 
 ## Automated Mocked Tests
 

@@ -196,7 +196,7 @@ class _LocalFastAPIClient:
             body = {"detail": exc.detail}
             if hasattr(exc, "error_code"):
                 body["error_code"] = exc.error_code
-            return _ApiResp(exc.status_code, body)
+            return _ApiResp(exc.status_code, body, getattr(exc, "headers", None))
 
         if isinstance(res, JSONResponse):
             resp_headers = {}
@@ -972,6 +972,138 @@ class TestPhase10DAPIFoundation(unittest.TestCase):
             expired = client.get("/api/account")
             self.assertEqual(expired.status_code, 401)
             self.assertEqual(expired.json()["error_code"], "SESSION_EXPIRED")
+
+    def test_delete_active_conversation_clears_session_and_ai_rate_limits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            client, _services = _make_test_client(
+                Path(tmp),
+                fb_responses=[
+                    _fb_json("Reply 1"),
+                    _fb_json("Reply 2"),
+                    _fb_json("Guest 1"),
+                    _fb_json("Guest 2"),
+                ],
+                speech_responses=['{"transcript": "Hello", "observations": []}'],
+            )
+            client.post(
+                "/api/auth/register",
+                headers=CSRF_HEADERS,
+                json={
+                    "username": "cleanup_user",
+                    "display_name": "Cleanup",
+                    "password": "Password123!",
+                    "confirm_password": "Password123!",
+                },
+            )
+            t1 = client.post(
+                "/api/chat/turn",
+                headers=CSRF_HEADERS,
+                json={"message": "Hello world", "practice_mode": "Everyday Conversation", "history": []},
+            )
+            self.assertEqual(t1.status_code, 200)
+            cid = t1.json()["conversation_id"]
+            self.assertEqual(client.get("/api/auth/session").json()["active_conversation_id"], cid)
+
+            # Deleting active conversation clears active_conversation_id in session
+            d = client.delete(f"/api/conversations/{cid}", headers=CSRF_HEADERS)
+            self.assertEqual(d.status_code, 200)
+            restored = client.get("/api/auth/session").json()
+            self.assertEqual(restored["active_conversation_id"], "")
+
+            # Rate-limiting per session (chat & transcribe) returns 429 + Retry-After without logout
+            prev_chat = os.environ.get("SPEAKMATE_CHAT_RPM")
+            prev_tr = os.environ.get("SPEAKMATE_TRANSCRIBE_RPM")
+            prev_guest = os.environ.get("SPEAKMATE_GUEST_GLOBAL_AI_RPM")
+            try:
+                os.environ["SPEAKMATE_CHAT_RPM"] = "2"
+                os.environ["SPEAKMATE_TRANSCRIBE_RPM"] = "1"
+                os.environ["SPEAKMATE_GUEST_GLOBAL_AI_RPM"] = "2"
+
+                ok2 = client.post(
+                    "/api/chat/turn",
+                    headers=CSRF_HEADERS,
+                    json={"message": "Turn 2", "practice_mode": "Everyday Conversation", "history": []},
+                )
+                self.assertEqual(ok2.status_code, 200)
+                limited = client.post(
+                    "/api/chat/turn",
+                    headers=CSRF_HEADERS,
+                    json={"message": "Turn 3", "practice_mode": "Everyday Conversation", "history": []},
+                )
+                self.assertEqual(limited.status_code, 429)
+                self.assertEqual(limited.json()["error_code"], "RATE_LIMITED")
+                self.assertIn("Retry-After", limited.headers)
+                self.assertTrue(client.get("/api/auth/session").json()["authenticated"])
+
+                wav = _wav_bytes()
+                tr1 = client.post(
+                    "/api/speech/transcribe",
+                    headers=CSRF_HEADERS,
+                    files={"file": ("clip.wav", wav, "audio/wav")},
+                )
+                self.assertEqual(tr1.status_code, 200)
+                tr2 = client.post(
+                    "/api/speech/transcribe",
+                    headers=CSRF_HEADERS,
+                    files={"file": ("clip.wav", wav, "audio/wav")},
+                )
+                self.assertEqual(tr2.status_code, 429)
+                self.assertEqual(tr2.json()["error_code"], "RATE_LIMITED")
+
+                # Guest global aggregate AI cap across separate guest sessions
+                client.post("/api/auth/logout", headers=CSRF_HEADERS)
+                client.post("/api/auth/guest", headers=CSRF_HEADERS)
+                g1 = client.post(
+                    "/api/chat/turn",
+                    headers=CSRF_HEADERS,
+                    json={"message": "Guest turn 1", "practice_mode": "Everyday Conversation", "history": []},
+                )
+                self.assertEqual(g1.status_code, 200)
+                client.post("/api/auth/guest", headers=CSRF_HEADERS)
+                g2 = client.post(
+                    "/api/chat/turn",
+                    headers=CSRF_HEADERS,
+                    json={"message": "Guest turn 2", "practice_mode": "Everyday Conversation", "history": []},
+                )
+                self.assertEqual(g2.status_code, 200)
+                client.post("/api/auth/guest", headers=CSRF_HEADERS)
+                g3 = client.post(
+                    "/api/chat/turn",
+                    headers=CSRF_HEADERS,
+                    json={"message": "Guest turn 3", "practice_mode": "Everyday Conversation", "history": []},
+                )
+                self.assertEqual(g3.status_code, 429)
+                self.assertEqual(g3.json()["error_code"], "RATE_LIMITED")
+            finally:
+                for k, v in (
+                    ("SPEAKMATE_CHAT_RPM", prev_chat),
+                    ("SPEAKMATE_TRANSCRIBE_RPM", prev_tr),
+                    ("SPEAKMATE_GUEST_GLOBAL_AI_RPM", prev_guest),
+                ):
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
+            # Spoofed x-forwarded-proto from public IP is rejected
+            from starlette.requests import Request
+            from api.routes import is_https_request
+
+            os.environ["SPEAKMATE_TRUST_PROXY_HEADERS"] = "1"
+            try:
+                spoof_req = Request(
+                    {
+                        "type": "http",
+                        "method": "GET",
+                        "path": "/api/auth/session",
+                        "scheme": "http",
+                        "client": ("8.8.8.8", 54321),
+                        "headers": [(b"x-forwarded-proto", b"https")],
+                    }
+                )
+                self.assertFalse(is_https_request(spoof_req))
+            finally:
+                os.environ.pop("SPEAKMATE_TRUST_PROXY_HEADERS", None)
 
 
 if __name__ == "__main__":
