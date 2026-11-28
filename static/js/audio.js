@@ -81,14 +81,13 @@
       MAX_SILENCE_SECONDS
     );
     const silenceDurationMs = silenceSec * 1000;
-    const speechConfirmMs = Math.max(80, Number(options.speechConfirmMs ?? 240));
-    const calibrationMs = Math.max(100, Number(options.calibrationMs ?? 350));
-    const minThreshold = Number(options.minThreshold ?? 0.012);
-    const maxThreshold = Number(options.maxThreshold ?? 0.08);
-    const noiseMultiplier = Number(options.noiseMultiplier ?? 2.6);
+    const speechConfirmMs = Math.max(80, Number(options.speechConfirmMs ?? 180));
+    const minThreshold = Number(options.minThreshold ?? 0.0065);
+    const maxThreshold = Number(options.maxThreshold ?? 0.065);
+    const noiseMultiplier = Number(options.noiseMultiplier ?? 2.3);
 
-    let noiseFloor = 0.005;
-    let elapsedMs = 0;
+    let noiseFloor = 0.003;
+    let firstFrame = true;
     let speechMs = 0;
     let silenceMs = 0;
     let speechDetected = false;
@@ -96,17 +95,27 @@
 
     function processFrame(samples, frameMs) {
       const dt = Math.max(1, Number(frameMs) || 85);
-      elapsedMs += dt;
       const rms = computeRms(samples);
 
-      const speechThreshold = clamp(noiseFloor * noiseMultiplier, minThreshold, maxThreshold);
-      const silenceThreshold = speechThreshold * 0.72;
-
-      if (elapsedMs <= calibrationMs || rms < speechThreshold) {
-        noiseFloor = noiseFloor * 0.92 + rms * 0.08;
+      if (firstFrame) {
+        firstFrame = false;
+        // Seed noise floor conservatively so immediate speech is never treated as background noise.
+        noiseFloor = clamp(rms * 0.65, 0.0015, 0.015);
       }
 
+      const speechThreshold = clamp(noiseFloor * noiseMultiplier, minThreshold, maxThreshold);
+      const silenceThreshold = Math.max(noiseFloor * 1.4, speechThreshold * 0.65);
+
+      // Asymmetric noise-floor adaptation: drop quickly in quiet rooms, rise slowly only on non-speech frames.
+      if (rms < noiseFloor) {
+        noiseFloor = noiseFloor * 0.8 + rms * 0.2;
+      } else if (rms < speechThreshold) {
+        noiseFloor = noiseFloor * 0.985 + rms * 0.015;
+      }
+
+      const uncertainNoise = noiseFloor > 0.032;
       let shouldAutoStop = false;
+
       if (rms >= speechThreshold) {
         speechMs += dt;
         silenceMs = 0;
@@ -115,13 +124,15 @@
           state = "speaking";
         }
       } else if (speechDetected && rms < silenceThreshold) {
-        silenceMs += dt;
-        state = "silence_countdown";
-        if (autoStopEnabled && silenceMs >= silenceDurationMs) {
+        if (!uncertainNoise) {
+          silenceMs += dt;
+        }
+        state = uncertainNoise ? "speaking" : "silence_countdown";
+        if (autoStopEnabled && !uncertainNoise && silenceMs >= silenceDurationMs) {
           shouldAutoStop = true;
         }
       } else if (!speechDetected) {
-        speechMs = Math.max(0, speechMs - dt * 0.5);
+        speechMs = Math.max(0, speechMs - dt * 0.35);
         state = "listening";
       }
 
@@ -137,6 +148,7 @@
         speechDetected,
         silenceMs,
         silenceRemainingSec,
+        uncertainNoise,
         shouldAutoStop,
       };
     }

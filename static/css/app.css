@@ -9,6 +9,7 @@ body {
   margin: 0;
   padding: 0;
   height: 100%;
+  overflow-x: hidden;
   background: var(--sm-bg);
   color: var(--sm-text);
   font-family: var(--sm-font);
@@ -345,6 +346,7 @@ select {
 .workspace-shell {
   display: flex;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -557,6 +559,7 @@ select {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 .topbar {
@@ -606,6 +609,40 @@ select {
   flex: 1;
   min-height: 0;
   overflow: hidden;
+}
+
+.mobile-practice-tabs {
+  display: none;
+}
+
+.mobile-tab-btn {
+  flex: 1;
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--sm-border);
+  background: var(--sm-surface-2);
+  color: var(--sm-muted);
+  font-weight: 600;
+  font-size: 0.88em;
+  cursor: pointer;
+}
+
+.mobile-tab-btn.active {
+  background: var(--sm-accent-soft);
+  border-color: var(--sm-accent);
+  color: var(--sm-accent);
+}
+
+.sidebar-backdrop,
+.voice-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  z-index: 25;
+}
+
+.voice-popover-backdrop {
+  z-index: 50;
 }
 
 /* Practice 2-Column Split */
@@ -1095,6 +1132,8 @@ dialog.sm-dialog {
   color: var(--sm-text);
   max-width: 560px;
   width: 92%;
+  max-height: 88dvh;
+  overflow-y: auto;
   padding: 22px;
   box-shadow: var(--sm-shadow-lg);
 }
@@ -1300,6 +1339,77 @@ dialog.sm-dialog::backdrop {
     transform: translateX(-100%);
     width: 276px;
   }
+  .topbar {
+    height: 50px;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .topbar-desc,
+  .topbar-btn-label {
+    display: none;
+  }
+  .mode-badge {
+    max-width: 145px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-tts-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+  }
+  .mobile-practice-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--sm-border);
+    background: var(--sm-surface);
+    flex-shrink: 0;
+  }
+  .practice-grid {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+  }
+  .practice-grid[data-mobile-tab="chat"] .feedback-pane {
+    display: none;
+  }
+  .practice-grid[data-mobile-tab="chat"] .chat-pane {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-bottom: none;
+  }
+  .practice-grid[data-mobile-tab="feedback"] .chat-pane {
+    display: none;
+  }
+  .practice-grid[data-mobile-tab="feedback"] .feedback-pane {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+  }
+  .chat-scroll {
+    padding: 14px 12px;
+  }
+  .msg-row {
+    max-width: 88%;
+  }
+  .subview-scroll {
+    padding: 14px 12px;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .data-table {
+    display: block;
+    overflow-x: auto;
+  }
+  .auth-form-box {
+    padding: 22px 18px;
+  }
   .chart-row {
     grid-template-columns: 1fr;
     gap: 4px;
@@ -1314,10 +1424,19 @@ dialog.sm-dialog::backdrop {
     max-width: 420px;
   }
   .composer {
-    padding: 8px 12px 12px;
+    padding: 8px 12px max(12px, env(safe-area-inset-bottom));
   }
   .voice-popover {
-    left: 12px;
-    width: calc(100vw - 24px);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    width: 100%;
+    max-height: 78dvh;
+    overflow-y: auto;
+    border-radius: 18px 18px 0 0;
+    padding: 16px 16px max(18px, env(safe-area-inset-bottom));
+    z-index: 55;
   }
 }

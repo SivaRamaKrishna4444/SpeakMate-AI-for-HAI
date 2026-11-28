@@ -64,6 +64,12 @@ class TestPhase10EFrontend(unittest.TestCase):
             "composer-status-row",
             "voice-settings-btn",
             "voice-settings-popover",
+            "voice-settings-done-btn",
+            "voice-settings-backdrop",
+            "sidebar-backdrop",
+            "mobile-practice-tabs",
+            "mobile-tab-chat",
+            "mobile-tab-feedback",
             "rec-waveform",
             "mic-record-btn",
             "mic-stop-btn",
@@ -105,6 +111,9 @@ class TestPhase10EFrontend(unittest.TestCase):
         self.assertIn("border-radius: 20px", app_css)
         self.assertIn("border: 0", app_css)
         self.assertIn(".voice-popover", app_css)
+        self.assertIn(".mobile-practice-tabs", app_css)
+        self.assertIn("100dvh", app_css)
+        self.assertIn("env(safe-area-inset-bottom)", app_css)
         self.assertIn(".rec-waveform", app_css)
         self.assertEqual(app_css.count("{"), app_css.count("}"))
         self.assertIn("prefers-reduced-motion: reduce", app_css)
@@ -352,7 +361,17 @@ for (let i = 0; i < 40; i++) {
   assert.strictEqual(vad3.processFrame(makeFrame(0.001), 100).shouldAutoStop, false);
 }
 
-// 5. Preferences clamp 2..5s and persist locally
+// 5. Immediate loud initial speech is NOT treated as noise; quiet mobile speech is detected
+const vadImmediate = AudioRec._createVadDetector({ autoStopEnabled: true, silenceSeconds: 3 });
+for (let i = 0; i < 4; i++) vadImmediate.processFrame(makeFrame(0.06), 100);
+assert.strictEqual(vadImmediate.hasSpeech(), true);
+
+const vadQuiet = AudioRec._createVadDetector({ autoStopEnabled: true, silenceSeconds: 3 });
+vadQuiet.processFrame(makeFrame(0.002), 100);
+for (let i = 0; i < 4; i++) vadQuiet.processFrame(makeFrame(0.01), 100);
+assert.strictEqual(vadQuiet.hasSpeech(), true);
+
+// 6. Preferences clamp 2..5s and persist locally
 const saved = AudioRec.savePrefs({ autoStopEnabled: false, silenceSeconds: 9 });
 assert.strictEqual(saved.autoStopEnabled, false);
 assert.strictEqual(saved.silenceSeconds, 5);

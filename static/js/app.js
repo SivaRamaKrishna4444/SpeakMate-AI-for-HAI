@@ -283,6 +283,24 @@
     $("transcribe-btn").disabled = locked || !AudioRec.getBlob();
   }
 
+  function setMobilePracticeTab(tab) {
+    const next = tab === "feedback" ? "feedback" : "chat";
+    $("view-practice").dataset.mobileTab = next;
+    $("mobile-tab-chat").classList.toggle("active", next === "chat");
+    $("mobile-tab-chat").setAttribute("aria-selected", next === "chat" ? "true" : "false");
+    $("mobile-tab-feedback").classList.toggle("active", next === "feedback");
+    $("mobile-tab-feedback").setAttribute("aria-selected", next === "feedback" ? "true" : "false");
+  }
+
+  function setSidebarOpenMobile(open) {
+    $("sidebar").classList.toggle("collapsed", !open);
+    if (window.innerWidth <= 768) {
+      $("sidebar-backdrop").classList.toggle("hidden", !open);
+    } else {
+      $("sidebar-backdrop").classList.add("hidden");
+    }
+  }
+
   function setView(viewName) {
     state.activeView = viewName;
     for (const v of ["practice", "progress", "memory", "account", "settings"]) {
@@ -291,6 +309,9 @@
     document.querySelectorAll("[data-view]").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.view === viewName);
     });
+    if (window.innerWidth <= 768) {
+      setSidebarOpenMobile(false);
+    }
     TTS.stop();
     if (viewName === "progress") loadProgress();
     if (viewName === "memory") loadMemory();
@@ -1142,8 +1163,24 @@
     });
 
     // Sidebar toggle & nav
-    $("sidebar-toggle-btn").addEventListener("click", () => $("sidebar").classList.toggle("collapsed"));
-    $("sidebar-close-btn").addEventListener("click", () => $("sidebar").classList.add("collapsed"));
+    $("sidebar-toggle-btn").addEventListener("click", () =>
+      setSidebarOpenMobile($("sidebar").classList.contains("collapsed"))
+    );
+    $("sidebar-close-btn").addEventListener("click", () => setSidebarOpenMobile(false));
+    $("sidebar-backdrop").addEventListener("click", () => setSidebarOpenMobile(false));
+    $("mobile-tab-chat").addEventListener("click", () => setMobilePracticeTab("chat"));
+    $("mobile-tab-feedback").addEventListener("click", () => setMobilePracticeTab("feedback"));
+    if (window.innerWidth <= 768) {
+      setSidebarOpenMobile(false);
+    }
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", () => {
+        if (state.activeView === "practice") {
+          const box = $("chat-messages");
+          if (box) box.scrollTop = box.scrollHeight;
+        }
+      });
+    }
     document.querySelectorAll("[data-view]").forEach((btn) => {
       btn.addEventListener("click", () => setView(btn.dataset.view));
     });
@@ -1315,9 +1352,10 @@
       }
     });
 
-    // Voice & Playback Settings popover
+    // Voice & Playback Settings popover / mobile bottom sheet
     const setPopoverOpen = (open) => {
       $("voice-settings-popover").classList.toggle("hidden", !open);
+      $("voice-settings-backdrop").classList.toggle("hidden", !open || window.innerWidth > 768);
       $("voice-settings-btn").setAttribute("aria-expanded", open ? "true" : "false");
     };
     $("voice-settings-btn").addEventListener("click", (e) => {
@@ -1326,6 +1364,8 @@
       setPopoverOpen(!isOpen);
     });
     $("voice-settings-close-btn").addEventListener("click", () => setPopoverOpen(false));
+    $("voice-settings-done-btn").addEventListener("click", () => setPopoverOpen(false));
+    $("voice-settings-backdrop").addEventListener("click", () => setPopoverOpen(false));
     document.addEventListener("click", (e) => {
       const pop = $("voice-settings-popover");
       const btn = $("voice-settings-btn");
@@ -1413,7 +1453,8 @@
         return;
       }
       const m = meta || AudioRec.getLastMeta();
-      if (m && m.speechDetected === false) {
+      const manualSpeech = m && m.reason === "manual" && Number(m.durationSec || 0) >= 0.35;
+      if (m && m.speechDetected === false && !manualSpeech) {
         $("composer-status-row").classList.remove("hidden");
         $("transcribe-btn").textContent = "Transcribe";
         $("transcribe-btn").classList.remove("hidden");
@@ -1449,7 +1490,9 @@
             silenceSeconds: prefs.silenceSeconds,
             onStateChange: (vadState) => {
               if (!AudioRec.isRecording()) return;
-              if (vadState.state === "speaking") {
+              if (vadState.uncertainNoise && vadState.speechDetected) {
+                $("voice-status").textContent = "Noisy room — tap Stop when done.";
+              } else if (vadState.state === "speaking") {
                 $("voice-status").textContent = "Speaking...";
               } else if (vadState.state === "silence_countdown") {
                 $("voice-status").textContent = prefs.autoStopEnabled
